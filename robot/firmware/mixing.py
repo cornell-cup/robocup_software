@@ -20,6 +20,8 @@ import math
 # Where each wheel sits around the robot, in degrees counter-clockwise from
 # straight ahead (looking down from above). Seen from above with the front at
 # the bottom, the robot's right is on your left, so Motor L sits front-right.
+# laptop/calibration.py mirrors these angles for its saturation guard: a new
+# layout must be changed there too.
 WHEEL_ANGLES_DEG = [300, 60, 180]
 
 # Positive effort must turn every wheel the same way: clockwise when you face

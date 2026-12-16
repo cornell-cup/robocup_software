@@ -81,6 +81,7 @@ class SimBridge:
         # these back, so a sim that restarts resets them (see _on_sim_up).
         self.controls = {"strategy": False, "dribble": False, "rl_kick": False}
         self._driving: dict[int, float] = {}  # robot -> last drive command time
+        self._latencies: dict[int, float] = {}  # sim robot -> calibration latency_s
         self._hellos: list[float] = []
         self._was_up = False
         # Turn the AI on as soon as the next sim comes up (the Code page's
@@ -223,6 +224,8 @@ class SimBridge:
                 self._publish({"strategy_enabled": True, "human_blue_ids": sorted(self._driving)})
             else:
                 self._publish_humans()
+            if self._latencies:
+                self._publish({"latency_s": {str(k): round(v, 4) for k, v in self._latencies.items()}})
         stopped = False
         for robot, t in list(self._driving.items()):
             if now - t > DRIVE_TIMEOUT_S:
@@ -243,6 +246,20 @@ class SimBridge:
         """Tell strategy_node which robots someone is driving with keys, so it
         leaves them alone rather than overriding the keys with its targets."""
         self._publish({"human_blue_ids": sorted(self._driving)})
+
+    def set_robot_latencies(self, latencies: dict[int, float]) -> None:
+        """Sync per-sim-robot calibration dead-time (seconds) to `robot_node`."""
+        prev = dict(self._latencies)
+        # Send 0.0 explicitly for any sim robot that previously had a latency set
+        payload = {str(rid): 0.0 for rid in prev if rid not in latencies}
+        for rid, tau in latencies.items():
+            payload[str(rid)] = round(max(0.0, min(0.30, float(tau))), 4)
+        self._latencies = {int(rid): max(0.0, min(0.30, float(tau))) for rid, tau in latencies.items()}
+        if payload and self._manual is not None:
+            try:
+                self._manual.send_string(json.dumps({"latency_s": payload}))
+            except zmq.ZMQError:
+                pass
 
     def _robot(self, cmd: dict[str, Any]) -> int:
         n = self._num_robots()

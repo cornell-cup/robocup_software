@@ -323,6 +323,7 @@ HTTP 400 with `{"error": "..."}`.
 | GET | `/robots/status` | `{"robots": [{"name", "state", "connected", "error", "moving", "command_age_s", "follow", "tracked"}], "sim_up"}` |
 | POST | `/robots/add`, `/robots/remove` | `{"name": "XRP-01"}` |
 | POST | `/robots/follow` | `{"name", "sim_robot": 0}` to follow a sim robot, `null` to drive it by hand |
+| POST | `/robots/calibrate` | `{"name", "mode": "manual", "condition": "unloaded" \| "with_ball", "manual": {...}}` to save and activate Stage 1 `G1`–`G5` tuning for one condition without overwriting the other; `{"name", "condition": "with_ball"}` to one-click switch active condition; `{"name", "mode": "off"}` (or `{"name"}`) to disable compensation while preserving saved `unloaded` and `with_ball` profiles |
 | POST | `/robots/scan` | `{"devices": [{"name", "rssi"}]}`, the Bluetooth devices nearby |
 | WS | `/robots/ws` | robot status pushed 5×/s; send `{"type": "drive", "name", "forward", "left", "turn", "dribble"}` |
 | GET | `/motion-test/catalog` | the motion tests (`name`, `label`, …), default speeds, max repeats |

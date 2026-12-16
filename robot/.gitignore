@@ -1,6 +1,9 @@
 # Per-robot settings, copied from firmware/config.example.py
 firmware/config.py
 
+# Local per-robot runtime motion calibration profiles
+profiles/*/calibration.json
+
 __pycache__/
 *.pyc
 .venv/

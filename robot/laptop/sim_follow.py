@@ -23,11 +23,16 @@ DRIBBLER_BUTTON = 0    # packet button index, see firmware/robot.py
 STOPPED = ((0.0, 0.0, 0.0, 0.0), frozenset())
 
 
-def command_input(command):
+def command_input(command, compensator=None):
     """One robot's entry from robot_node's message -> (axes, buttons)."""
     if not command or not command.get("tracked"):
         return STOPPED
-    axes = body_axes(command["forward"], command["left"], command["turn"])
+    forward = command["forward"]
+    left = command["left"]
+    turn = command["turn"]
+    if compensator is not None:
+        forward, left, turn = compensator(forward, left, turn)
+    axes = body_axes(forward, left, turn)
     buttons = frozenset([DRIBBLER_BUTTON]) if command.get("dribble") else frozenset()
     return axes, buttons
 
@@ -64,9 +69,9 @@ class SimFeed:
         """robot_node's newest command for one sim robot, or None."""
         return self._robots.get(str(sim_id)) if self.up else None
 
-    def input(self, sim_id):
+    def input(self, sim_id, compensator=None):
         """(axes, buttons) for the real robot that follows sim robot sim_id."""
-        return command_input(self.command(sim_id))
+        return command_input(self.command(sim_id), compensator=compensator)
 
     def close(self):
         self._sock.close()
@@ -78,16 +83,21 @@ class SimFollower:
 
     quit_requested = False   # same interface as Keyboard
 
-    def __init__(self, sim_ids, log=print):
+    def __init__(self, sim_ids, compensators=None, log=print):
         self._ids = list(sim_ids)
+        self._compensators = list(compensators) if compensators is not None else [None] * len(self._ids)
         self._feed = SimFeed()
         self._log = log
         self._shown = {}
-        self.name = "sim robot " + ", ".join(str(i) for i in self._ids)
+        suffix = " (calibrated)" if any(c is not None for c in self._compensators) else ""
+        self.name = "sim robot " + ", ".join(str(i) for i in self._ids) + suffix
 
     def read(self):
         self._feed.poll()
-        return [self._feed.input(sim_id) for sim_id in self._ids]
+        return [
+            self._feed.input(sim_id, compensator=comp)
+            for sim_id, comp in zip(self._ids, self._compensators)
+        ]
 
     def show(self, links):
         for link, sim_id in zip(links, self._ids):

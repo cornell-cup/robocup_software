@@ -77,7 +77,7 @@ class App:
         self.ball = BallCalibration()
         self.tracker = TrackerProcess()
         self.feed = TrackingFeed()
-        self.robots = RealRobots()
+        self.robots = RealRobots(bridge=self.bridge)
         self.motion = MotionTests(self.robots, self.feed)
         self.teams = Workspaces()
         self.match = MatchProcess()
@@ -359,6 +359,34 @@ def create_app(photonvision_dir: Path | None = None, start_photonvision: bool = 
         except (TypeError, ValueError):
             raise CommandError("sim_robot must be a robot number, or null to drive by hand") from None
         state.robots.follow(str(opts.get("name", "")), rid)
+        return state.robots.status()
+
+    @app.post("/api/v1/robots/calibrate")
+    def robots_calibrate(opts: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+        if not isinstance(opts, dict):
+            raise CommandError("calibration request body must be a JSON object")
+        allowed_keys = {"name", "mode", "condition", "manual"}
+        unknown = set(opts.keys()) - allowed_keys
+        if unknown:
+            raise CommandError(f"unsupported calibration field(s): {', '.join(sorted(unknown))}")
+        raw_name = opts.get("name", "")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            raise CommandError("robot name is required")
+        mode = opts.get("mode")
+        condition = opts.get("condition")
+        manual = opts.get("manual")
+        if mode is not None and not isinstance(mode, str):
+            raise CommandError("mode must be 'off' or 'manual'")
+        if condition is not None and not isinstance(condition, str):
+            raise CommandError("condition must be 'unloaded' or 'with_ball'")
+        if manual is not None and not isinstance(manual, dict):
+            raise CommandError("manual must be an object of tuning parameters")
+        state.robots.calibrate(
+            raw_name.strip(),
+            mode=mode,
+            condition=condition,
+            manual=manual,
+        )
         return state.robots.status()
 
     @app.post("/api/v1/robots/scan")
