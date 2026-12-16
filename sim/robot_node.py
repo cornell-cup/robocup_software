@@ -27,6 +27,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(
     0, _HERE
 )  # keep local python/config.py ahead of any similarly named module
+_ROBOT_DIR = os.path.join(os.path.dirname(_HERE), "robot")
+if _ROBOT_DIR not in sys.path:
+    sys.path.append(_ROBOT_DIR)
+from laptop.calibration import predict_pose  # noqa: E402
 
 from config import (  # noqa: E402
     ARRIVAL_THRESH,
@@ -211,6 +215,11 @@ class RobotController:
         self.path_length: float = 0.0
         self.total_time: float = 0.0
         self._last_pos: np.ndarray | None = None
+        self._last_angle: float | None = None
+        self._omega_est: float = 0.0
+        # Command-to-motion dead-time (s) from per-robot calibration, used to
+        # lead-predict (x, y, angle) before closed-loop controller evaluation.
+        self.latency_s: float = 0.0
         # MANUAL mode: (vx, vy, omega) received directly from operator, in the
         # world frame, or the robot's own (x forward, y left) if direct_body
         self.direct_vel: tuple[float, float, float] | None = None
@@ -232,6 +241,8 @@ class RobotController:
         self.path_length = 0.0
         self.total_time = 0.0
         self._last_pos = None
+        self._last_angle = None
+        self._omega_est = 0.0
         self.direct_vel = None
         if mode:
             self.mode = mode
@@ -283,7 +294,27 @@ class RobotController:
         if self._last_pos is not None:
             self.path_length += float(np.linalg.norm(pos - self._last_pos))
         self._last_pos = pos.copy()
+        if "omega" in rstate:
+            omega = float(rstate["omega"])
+        elif self._last_angle is not None and DT > 0:
+            raw_w = _wrap_angle(angle - self._last_angle) / DT
+            omega = 0.6 * self._omega_est + 0.4 * raw_w
+        else:
+            omega = 0.0
+        self._last_angle = angle
+        self._omega_est = omega
         self.total_time += DT
+
+        px, py, angle = predict_pose(
+            float(pos[0]),
+            float(pos[1]),
+            angle,
+            float(vel[0]),
+            float(vel[1]),
+            omega,
+            self.latency_s,
+        )
+        pos = np.array([px, py])
 
         if self.target is None:
             return 0.0, 0.0, 0.0
@@ -409,6 +440,16 @@ def main() -> None:
                         _ = cmd_push.send_string(
                             json.dumps({"type": "dribble", "robot_id": i, "active": bool(active)})
                         )
+
+                for rid_str, lag_val in data.get("latency_s", {}).items():
+                    i = int(rid_str)
+                    if (
+                        0 <= i < NUM_ROBOTS
+                        and not isinstance(lag_val, bool)
+                        and isinstance(lag_val, (int, float))
+                        and math.isfinite(lag_val)
+                    ):
+                        robots[i].latency_s = max(0.0, min(0.30, float(lag_val)))
 
             except zmq.Again:
                 break

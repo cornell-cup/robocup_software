@@ -416,6 +416,29 @@ export interface Recording {
 
 // ── real robots (Robots page) ───────────────────────────────────────────
 
+export type CalibrationMode = "off" | "manual";
+export type CalibrationCondition = "unloaded" | "with_ball";
+
+export interface ManualCalibration {
+  deadband_forward: number;
+  deadband_backward: number;
+  deadband_left: number;
+  deadband_right: number;
+  deadband_ccw: number;
+  deadband_cw: number;
+  trim_deg: number;
+  cross_forward: number;
+  cross_backward: number;
+  cross_left: number;
+  cross_right: number;
+  spin_trim: number;
+  forward_scale: number;
+  left_scale: number;
+  turn_ccw_scale: number;
+  turn_cw_scale: number;
+  lag_ms: number;
+}
+
 export interface RealRobot {
   name: string;
   /** the Bluetooth link: searching, connecting, connected, retrying */
@@ -431,6 +454,16 @@ export interface RealRobot {
   tracked: boolean | null;
   /** under a motion test: nothing else may drive it */
   testing?: boolean;
+  /** active Stage 1 calibration mode: off or manual student tuning */
+  calibration_mode?: CalibrationMode;
+  /** active operating condition profile: unloaded (a) or with_ball (b) */
+  active_condition?: CalibrationCondition;
+  /** active condition's saved manual tuning parameters */
+  manual_calibration?: ManualCalibration | null;
+  /** saved dual-condition parameter sets preserved on disk */
+  calibration_profiles?: Record<CalibrationCondition, ManualCalibration>;
+  /** active closed-loop look-ahead delay in ms when calibration_mode === "manual" */
+  calibration_lag_ms?: number | null;
 }
 
 // ── motion tests (the Robot test page) ─────────────────────────────────────

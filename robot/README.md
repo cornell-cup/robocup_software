@@ -239,35 +239,54 @@ strafe as fast as it drives, turn on the spot, react quickly, do the same thing
 twice? Use it on a new robot, after changing wheels or motors, or to compare
 two robots.
 
-### Experimental per-robot calibration
+### Per-robot manual motion calibration (Stage 1 `G1`–`G5`)
 
-`laptop.calibration` builds independent signed-axis steady-rate curves from
-completed motion-test records. For example, from the `robot/` directory:
+`laptop.calibration` (`ManualCompensator` and `predict_pose`) provides Stage 1
+per-robot motion calibration across five tuning groups plus automatic 3-wheel
+saturation protection ([`CALIBRATION_GUIDE.md`](CALIBRATION_GUIDE.md) has the
+complete symptom-to-parameter handbook):
+
+1. **G1 Low-speed pull-away (`deadband_forward`, `deadband_backward`,
+   `deadband_left`, `deadband_right`, `deadband_ccw`, `deadband_cw`):** six
+   directional minimum pull-away duty-cycle offsets (`0.00–0.45`) mapping
+   non-zero primary commands linearly onto `[d, 1.0]` while keeping `0` at `0.0`.
+2. **G2 Straight-line trim (`trim_deg`, `cross_forward`, `cross_backward`,
+   `cross_left`, `cross_right`):** 2D translation angle counter-rotation plus
+   four perpendicular cross-translation trims applied without deadband-lifting
+   the secondary axis.
+3. **G3 Straight-run counter-spin (`spin_trim`):** speed-proportional yaw trim
+   that flips sign between forward and reverse runs without deadband-lifting a
+   zero-turn command.
+4. **G4 Speed response (`forward_scale`, `left_scale`, `turn_ccw_scale`,
+   `turn_cw_scale`) & F5 3-wheel guard:** axis and directional spin gains, plus
+   automatic proportional desaturation (`wheel_peak`) across the `300°/60°/180°`
+   omniwheels when two or more axes are active.
+5. **G5 Dynamic braking look-ahead (`lag_ms` / `predict_pose`):** advances
+   closed-loop controller pose across camera + Bluetooth loop delay (capped at
+   `300 ms`).
+
+Each robot stores independent **`unloaded`** and **`with_ball`** condition
+profiles in `robot/profiles/<robot>/calibration.json`. Tune and switch them live
+on the web app's **Robots** page (*Motion calibration → Manual tune*), from the
+CLI (`python -m laptop XRP-01 --sim 0 --calibrate --condition with_ball`), or
+directly in Python:
 
 ```python
-import json
-from laptop.calibration import Compensator, fit_profile, fleet_scale
+from laptop.calibration import ManualCompensator, predict_pose
 
-with open("reference.json", encoding="utf-8") as source:
-  reference = fit_profile(json.load(source))
-with open("robot.json", encoding="utf-8") as source:
-  robot = fit_profile(json.load(source))
-scale = fleet_scale([robot], reference)
-adjust = Compensator(robot, reference, scale)
-print(adjust(0.7, 0.0, 0.0))
+comp = ManualCompensator(
+    deadband_forward=0.14,
+    deadband_backward=0.14,
+    trim_deg=4.5,
+    spin_trim=-0.06,
+    forward_scale=1.05,
+    turn_ccw_scale=0.96,
+    turn_cw_scale=1.04,
+    lag_ms=120.0,
+)
+print(comp(0.7, 0.0, 0.0))
+print(predict_pose(1.0, 0.5, 0.0, vx=0.8, vy=0.0, omega=0.0, lead_s=comp.latency_s))
 ```
-
-The inputs are saved Robot test profiles, not calibration model files. A fleet
-scale requires valid, monotonic full-command measurements in both directions
-of every axis for every robot and the reference. Interrupted runs are excluded;
-repeats at the same command are averaged. Interpolation below the lowest
-measured command assumes zero response at zero command; it does not identify a
-deadband. Unmeasured or nonmonotonic curves and unreachable rates are rejected.
-
-This is an experimental offline model, not connected to the driving pipeline.
-It does not account for transient dynamics, drift, coupled motions, battery
-conditions or safety limits. Simulation results do not establish physical robot
-performance; validate independently with real measurements before deployment.
 
 **Before you start**
 
